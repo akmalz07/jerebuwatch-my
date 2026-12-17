@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JerebuWatch MY — Geospatial Haze Radar, 72-Hr IPU Forecast &amp; Action Command</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
   <div class="atmo-haze"></div>
@@ -49,17 +50,48 @@
         <div class="panel map-panel">
           <div class="panel-top">
             <div>
-              <span class="mono micro ember-txt">LIVE SATELLITE &amp; WIND DISPERSION RADAR</span>
-              <h2>Malaysia–Sumatra–Kalimantan Haze Plume &amp; DOE Stations</h2>
+              <span class="mono micro ember-txt">LIVE SATELLITE &amp; WIND DISPERSION RADAR (ZOOM.EARTH STYLE)</span>
+              <h2>Malaysia–Sumatra–Kalimantan Interactive Satellite Haze Map</h2>
             </div>
             <div class="map-controls">
-              <button id="btn-play-timelapse" class="btn-amber">▶ Play 14-Day Episode</button>
-              <button id="btn-toggle-wind" class="btn-outline">Wind Vectors: ON</button>
+              <select id="area-jump-select" class="cmd-select-sm" aria-label="Pilih negeri atau kawasan">
+                <option value="all" selected>🌏 Semua Malaysia &amp; ASEAN (Overview)</option>
+                <option value="kl">🏙️ Kuala Lumpur (Batu Muda)</option>
+                <option value="selangor">🏭 Selangor (Shah Alam &amp; Johan Setia Klang)</option>
+                <option value="johor">🌉 Johor (Larkin, Johor Bahru)</option>
+                <option value="melaka">🏛️ Melaka (Bandaraya Melaka)</option>
+                <option value="penang">🏝️ Pulau Pinang (Seberang Perai)</option>
+                <option value="sarawak">🌿 Sarawak (Kuching)</option>
+                <option value="sabah">🏔️ Sabah (Kota Kinabalu)</option>
+                <option value="sumatra">🔥 Sumber Titik Panas: Sumatra (Riau/Jambi)</option>
+                <option value="kalimantan">🔥 Sumber Titik Panas: Kalimantan Barat</option>
+              </select>
+              <button id="btn-play-timelapse" class="btn-amber">▶ Play 14-Day</button>
+              <button id="btn-toggle-wind" class="btn-outline">Wind: ON</button>
             </div>
           </div>
 
-          <div class="map-stage">
-            <canvas id="geo-radar-canvas" width="840" height="440" class="radar-canvas"></canvas>
+          <div class="layer-strip">
+            <div class="layer-pills" id="basemap-pills">
+              <button class="layer-pill active" data-layer="satellite">🛰️ Satellite (Zoom.Earth)</button>
+              <button class="layer-pill" data-layer="dark">🌑 Dark Radar</button>
+              <button class="layer-pill" data-layer="street">🗺️ Street Map</button>
+            </div>
+            <div class="area-quick-pills" id="area-quick-pills">
+              <button class="area-pill active" data-area="all">ASEAN</button>
+              <button class="area-pill" data-area="kl">KL</button>
+              <button class="area-pill" data-area="selangor">Selangor</button>
+              <button class="area-pill" data-area="johor">Johor</button>
+              <button class="area-pill" data-area="melaka">Melaka</button>
+              <button class="area-pill" data-area="penang">Penang</button>
+              <button class="area-pill" data-area="sarawak">Sarawak</button>
+              <button class="area-pill" data-area="sabah">Sabah</button>
+            </div>
+          </div>
+
+          <div class="map-stage" id="map-stage">
+            <div id="leaflet-map" class="leaflet-map-host"></div>
+            <canvas id="geo-radar-canvas" width="840" height="480" class="radar-canvas-overlay"></canvas>
             <!-- Floating Station HUD Overlay -->
             <div class="station-hud mono" id="station-hud">
               <div class="hud-st-name" id="hud-st-name">Johan Setia, Klang (Selangor)</div>
@@ -71,6 +103,7 @@
               </div>
               <div class="hud-st-foot" id="hud-st-school">🚨 KPM SOP: Tutup Sekolah (IPU &gt; 200)</div>
             </div>
+            <div class="map-hint mono">Scroll / Pinch to Zoom · Drag to Pan · Click any Station Pin</div>
           </div>
 
           <!-- 14-Day Episode Scrubber + Official JAS IPU Scale -->
@@ -301,6 +334,7 @@
     <span>Run tests: python -m unittest discover -s tests -v</span>
   </footer>
 
-  <script type="module" src="js/main.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>
