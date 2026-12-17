@@ -2,9 +2,9 @@
  * JerebuWatch MY entry point — tactical mode switcher & module bootstrap.
  */
 
-import { initGeoRadarView } from "./georadar-ui.js";
-import { initReportView } from "./report-ui.js";
-import { initHazeSQLTab } from "./sql-ui.js";
+import { initGeoRadarView } from "./georadar-ui.js?v=2";
+import { initReportView } from "./report-ui.js?v=2";
+import { initHazeSQLTab } from "./sql-ui.js?v=2";
 
 function createModeSwitcher() {
   const buttons = document.querySelectorAll(".mode-btn");

@@ -1,12 +1,12 @@
 /**
- * View 1: Live Animated Geospatial Haze & Southwest Monsoon Wind Radar + 72-Hr IPU Predictor + Action Deck.
+ * View 1: Zoom.Earth-Style Interactive Leaflet Satellite Map + Animated SW Monsoon Wind/Plume Overlay + 72-Hr Forecast.
  */
 
 import {
   FORECAST_STATE,
   HAZE_DATA,
+  STATIONS_META,
   forecast72h,
-  ipuCategory,
   ipuColor,
 } from "./dataset.js";
 
@@ -17,61 +17,38 @@ const PRESETS = {
   clean: { hs: 75, wind: 10, dry: 15, rain: 42 },
 };
 
-// Geographic bounding box covering Sumatra, Peninsular Malaysia, Singapore & Borneo (Sabah/Sarawak/Kalimantan)
-const LON_MIN = 96.5, LON_MAX = 119.5;
-const LAT_MIN = -3.4, LAT_MAX = 7.4;
+const AREA_VIEWS = {
+  all: { center: [2.8, 107.8], zoom: 5, station: null },
+  kl: { center: [3.15, 101.68], zoom: 11, station: "Batu Muda, KL" },
+  selangor: { center: [3.02, 101.50], zoom: 11, station: "Johan Setia, Klang" },
+  johor: { center: [1.50, 103.74], zoom: 11, station: "Larkin, Johor Bahru" },
+  melaka: { center: [2.20, 102.25], zoom: 11, station: "Bandaraya Melaka" },
+  penang: { center: [5.39, 100.38], zoom: 11, station: "Seberang Perai" },
+  sarawak: { center: [1.56, 110.35], zoom: 11, station: "Kuching" },
+  sabah: { center: [5.98, 116.07], zoom: 11, station: "Kota Kinabalu" },
+  sumatra: { center: [0.35, 102.1], zoom: 7, station: "Johan Setia, Klang" },
+  kalimantan: { center: [-0.9, 111.2], zoom: 7, station: "Kuching" },
+};
 
-// Simplified coastline polygons [lon, lat]
-const LANDMASSES = [
-  // Peninsular Malaysia
-  {
-    name: "PENINSULAR MY",
-    fill: "#1e1a18",
-    stroke: "rgba(251, 191, 36, 0.45)",
-    pts: [
-      [100.1, 6.45], [100.4, 5.4], [100.8, 4.3], [101.35, 3.2], [101.9, 2.45],
-      [102.6, 1.9], [103.55, 1.3], [104.25, 1.4], [103.9, 2.3], [103.4, 3.6],
-      [103.1, 5.3], [102.1, 6.2], [100.9, 6.55],
-    ],
-  },
-  // Borneo (Sabah, Sarawak & Kalimantan)
-  {
-    name: "BORNEO",
-    fill: "#1a1715",
-    stroke: "rgba(251, 191, 36, 0.38)",
-    pts: [
-      [109.2, 1.5], [110.4, 1.7], [111.5, 2.7], [113.2, 3.4], [114.9, 4.9],
-      [116.1, 6.0], [117.0, 6.9], [118.8, 5.4], [118.4, 4.2], [117.7, 2.2],
-      [118.2, 0.6], [116.5, -2.5], [113.0, -3.2], [110.4, -3.1], [108.9, -0.5],
-    ],
-  },
-  // Sumatra (Transboundary Hotspot Source)
-  {
-    name: "SUMATRA (ID)",
-    fill: "#221410",
-    stroke: "rgba(249, 115, 22, 0.45)",
-    pts: [
-      [97.0, 4.6], [98.8, 3.6], [100.1, 2.1], [102.1, 1.5], [103.5, 0.2],
-      [104.6, -1.2], [105.8, -3.3], [102.2, -3.3], [100.2, -0.8], [98.0, 1.8],
-    ],
-  },
-];
-
-// Fire hotspot source coordinates [lon, lat, region]
+// Fire hotspot source coordinates [lat, lon]
 const FIRE_ZONES = [
-  [101.4, 0.55, "Peninsular"], [102.1, 1.1, "Peninsular"], [102.7, -0.2, "Peninsular"],
-  [103.3, -1.3, "Peninsular"], [100.6, 1.4, "Peninsular"], [104.1, -2.2, "Peninsular"],
-  [109.7, -0.4, "Borneo"], [110.9, -1.1, "Borneo"], [112.4, -1.8, "Borneo"],
-  [113.8, -2.1, "Borneo"], [111.6, 0.1, "Borneo"],
+  [0.55, 101.4], [1.10, 102.1], [-0.20, 102.7], [-1.30, 103.3],
+  [1.40, 100.6], [-2.20, 104.1], [-0.40, 109.7], [-1.10, 110.9],
+  [-1.80, 112.4], [-2.10, 113.8], [0.10, 111.6], [0.85, 101.8],
 ];
 
 export function initGeoRadarView({ switchTab }) {
+  const mapStage = document.getElementById("map-stage");
+  const mapDiv = document.getElementById("leaflet-map");
   const canvas = document.getElementById("geo-radar-canvas");
   const fcCanvas = document.getElementById("forecast-72h-canvas");
   const scrubber = document.getElementById("day-scrubber");
   const dayLabel = document.getElementById("day-label");
   const playBtn = document.getElementById("btn-play-timelapse");
   const windBtn = document.getElementById("btn-toggle-wind");
+  const areaSelect = document.getElementById("area-jump-select");
+  const basemapPills = document.getElementById("basemap-pills");
+  const areaPills = document.getElementById("area-quick-pills");
 
   const presetSel = document.getElementById("haze-preset");
   const slHs = document.getElementById("fc-hs");
@@ -103,19 +80,131 @@ export function initGeoRadarView({ switchTab }) {
   let showWind = true;
   let playing = false;
   let playTimer = null;
-  let stationHitboxes = [];
+  let map = null;
+  let activeBaseLayers = [];
+  const markers = new Map();
 
-  // Wind particles drifting SW -> NE
-  const particles = Array.from({ length: 110 }, () => ({
+  // Initialize Leaflet Zoom.Earth-style interactive satellite map
+  if (typeof window.L !== "undefined" && mapDiv) {
+    const L = window.L;
+    map = L.map(mapDiv, {
+      center: [2.8, 107.8],
+      zoom: 5,
+      minZoom: 4,
+      maxZoom: 15,
+      zoomControl: true,
+    });
+
+    const TILE_SETS = {
+      satellite: () => [
+        L.tileLayer(
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          { attribution: "Esri Satellite · JerebuWatch MY", maxZoom: 17 }
+        ),
+        L.tileLayer(
+          "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+          { maxZoom: 17, opacity: 0.88 }
+        ),
+      ],
+      dark: () => [
+        L.tileLayer(
+          "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{y}/{x}{r}.png",
+          { attribution: "CARTO Dark · JerebuWatch MY", maxZoom: 18 }
+        ),
+      ],
+      street: () => [
+        L.tileLayer(
+          "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+          { attribution: "OpenStreetMap · JerebuWatch MY", maxZoom: 18 }
+        ),
+      ],
+    };
+
+    function setBasemap(key) {
+      activeBaseLayers.forEach((lyr) => map.removeLayer(lyr));
+      activeBaseLayers = (TILE_SETS[key] || TILE_SETS.satellite)();
+      activeBaseLayers.forEach((lyr) => lyr.addTo(map));
+    }
+
+    setBasemap("satellite");
+
+    basemapPills.querySelectorAll(".layer-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        basemapPills.querySelectorAll(".layer-pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        setBasemap(btn.dataset.layer);
+      });
+    });
+
+    // Add interactive glowing DOE station pins
+    for (const st of STATIONS_META) {
+      const m = L.marker([st.lat, st.lon], {
+        icon: L.divIcon({
+          className: "",
+          html: `<div class="doe-pin" style="--pin-col:#fbbf24"><span class="dot"></span>${st.station.split(",")[0]}</div>`,
+          iconSize: [0, 0],
+        }),
+      }).addTo(map);
+      m.on("click", () => {
+        FORECAST_STATE.update({ selectedStation: st.station });
+        map.flyTo([st.lat, st.lon], Math.max(map.getZoom(), 9), { duration: 0.85 });
+      });
+      markers.set(st.station, m);
+    }
+  }
+
+  function resizeOverlay() {
+    if (!mapStage) return;
+    canvas.width = mapStage.clientWidth || 840;
+    canvas.height = mapStage.clientHeight || 480;
+    if (map) map.invalidateSize();
+  }
+  window.addEventListener("resize", resizeOverlay);
+  resizeOverlay();
+
+  // Wind particles drifting SW -> NE over map viewport
+  const particles = Array.from({ length: 120 }, () => ({
     x: Math.random() * canvas.width,
     y: Math.random() * canvas.height,
-    life: Math.random(),
   }));
 
-  function proj(lon, lat) {
-    const x = ((lon - LON_MIN) / (LON_MAX - LON_MIN)) * canvas.width;
-    const y = (1 - (lat - LAT_MIN) / (LAT_MAX - LAT_MIN)) * canvas.height;
-    return [x, y];
+  function flyToArea(areaKey) {
+    const cfg = AREA_VIEWS[areaKey];
+    if (!cfg) return;
+    areaSelect.value = areaKey;
+    areaPills.querySelectorAll(".area-pill").forEach((b) => {
+      b.classList.toggle("active", b.dataset.area === areaKey);
+    });
+    if (cfg.station) FORECAST_STATE.update({ selectedStation: cfg.station });
+    if (map) map.flyTo(cfg.center, cfg.zoom, { duration: 1.0 });
+  }
+
+  areaSelect.addEventListener("change", () => flyToArea(areaSelect.value));
+  areaPills.querySelectorAll(".area-pill").forEach((btn) => {
+    btn.addEventListener("click", () => flyToArea(btn.dataset.area));
+  });
+
+  function updateStationMarkers(fc) {
+    if (!map || typeof window.L === "undefined") return;
+    const L = window.L;
+    const dayRows = HAZE_DATA.filter((r) => r.day === FORECAST_STATE.selectedDay);
+    for (const st of STATIONS_META) {
+      const m = markers.get(st.station);
+      if (!m) continue;
+      const fcSt = fc.stations.find((x) => x.station === st.station);
+      const dayRow = dayRows.find((x) => x.station === st.station);
+      const val = playing && dayRow ? dayRow.ipu : fcSt ? fcSt.peakIpu : 100;
+      const col = ipuColor(val);
+      const selCls = st.station === FORECAST_STATE.selectedStation ? " selected" : "";
+      const short = st.station.split(",")[0];
+      m.setIcon(
+        L.divIcon({
+          className: "",
+          html: `<div class="doe-pin${selCls}" style="--pin-col:${col}"><span class="dot"></span>${short} ${val}</div>`,
+          iconSize: [0, 0],
+        })
+      );
+    }
   }
 
   function drawForecastCurve(fc) {
@@ -128,9 +217,8 @@ export function initGeoRadarView({ switchTab }) {
     const pw = w - padL - padR, ph = h - padT - padB;
     const maxY = Math.max(240, ...st.hourly.map((p) => p.ipu + 25));
 
-    // KPM 200 line
     const y200 = padT + (1 - 200 / maxY) * ph;
-    ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
+    ctx.fillStyle = "rgba(239, 68, 68, 0.14)";
     ctx.fillRect(padL, padT, pw, Math.max(0, y200 - padT));
 
     ctx.strokeStyle = "#ef4444";
@@ -143,7 +231,6 @@ export function initGeoRadarView({ switchTab }) {
     ctx.textAlign = "right";
     ctx.fillText("KPM 200 Close", w - padR - 2, y200 - 3);
 
-    // Grid ticks
     ctx.fillStyle = "#b8a396";
     for (const v of [0, 100, 200, 300]) {
       if (v > maxY) continue;
@@ -151,7 +238,6 @@ export function initGeoRadarView({ switchTab }) {
       ctx.fillText(String(v), padL - 5, y + 3);
     }
 
-    // Line
     ctx.strokeStyle = ipuColor(st.peakIpu);
     ctx.lineWidth = 2.4;
     ctx.beginPath();
@@ -163,7 +249,6 @@ export function initGeoRadarView({ switchTab }) {
     });
     ctx.stroke();
 
-    // X ticks
     ctx.textAlign = "center";
     ctx.fillStyle = "#b8a396";
     [0, 24, 48, 72].forEach((hr) => {
@@ -223,155 +308,86 @@ export function initGeoRadarView({ switchTab }) {
       )
       .join("");
 
+    updateStationMarkers(fc);
     drawForecastCurve(fc);
   }
 
   let tick = 0;
-  function renderMapFrame() {
+  function renderOverlayFrame() {
     tick++;
     const ctx = canvas.getContext("2d");
     const w = canvas.width, h = canvas.height;
-    ctx.fillStyle = "#080b0f";
-    ctx.fillRect(0, 0, w, h);
+    ctx.clearRect(0, 0, w, h);
 
-    // Tactical lat/lon grid
-    ctx.strokeStyle = "rgba(255, 237, 213, 0.06)";
-    ctx.lineWidth = 1;
-    for (let lon = 98; lon <= 118; lon += 4) {
-      const [x] = proj(lon, 0);
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-    for (let lat = -2; lat <= 6; lat += 2) {
-      const [, y] = proj(100, lat);
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
+    const zoomScale = map ? Math.pow(1.22, map.getZoom() - 5) : 1;
+    const plumeAlpha = Math.max(0.05, Math.min(0.42, (FORECAST_STATE.hotspots / 950) * (1 - FORECAST_STATE.rainMm / 72) * 0.42));
 
-    // Draw landmass polygons
-    for (const land of LANDMASSES) {
-      ctx.beginPath();
-      land.pts.forEach(([lon, lat], idx) => {
-        const [x, y] = proj(lon, lat);
-        if (idx === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-      ctx.fillStyle = land.fill;
-      ctx.fill();
-      ctx.strokeStyle = land.stroke;
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-    }
+    // Project fire hotspots & drifting smoke plumes onto live Leaflet viewport
+    if (map) {
+      for (const [lat, lon] of FIRE_ZONES) {
+        const pt = map.latLngToContainerPoint([lat, lon]);
+        const driftPt = map.latLngToContainerPoint([lat + 1.15, lon + 1.35]);
+        const dx = driftPt.x + Math.sin(tick * 0.03 + lon) * 7;
+        const dy = driftPt.y + Math.cos(tick * 0.025 + lat) * 5;
+        const plumeR = Math.min(240, Math.max(55, 95 * zoomScale));
 
-    // Water labels
-    ctx.fillStyle = "rgba(184, 163, 150, 0.35)";
-    ctx.font = '600 9.5px "JetBrains Mono", monospace';
-    ctx.textAlign = "center";
-    const [sx, sy] = proj(100.3, 3.0);
-    ctx.fillText("STRAIT OF MALACCA", sx, sy);
-    const [scx, scy] = proj(107.2, 4.2);
-    ctx.fillText("SOUTH CHINA SEA", scx, scy);
+        if (dx > -plumeR && dx < w + plumeR && dy > -plumeR && dy < h + plumeR) {
+          const grad = ctx.createRadialGradient(dx, dy, 6, dx, dy, plumeR);
+          grad.addColorStop(0, `rgba(249, 115, 22, ${plumeAlpha})`);
+          grad.addColorStop(0.55, `rgba(217, 119, 6, ${plumeAlpha * 0.48})`);
+          grad.addColorStop(1, "rgba(12, 9, 8, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.arc(dx, dy, plumeR, 0, Math.PI * 2); ctx.fill();
+        }
 
-    // Diffusing transboundary smoke plumes (scaled by live day + forecast intensity)
-    const dayRows = HAZE_DATA.filter((r) => r.day === FORECAST_STATE.selectedDay);
-    const plumeAlpha = Math.max(0.06, Math.min(0.45, (FORECAST_STATE.hotspots / 950) * (1 - FORECAST_STATE.rainMm / 70) * 0.45));
+        if (pt.x > -20 && pt.x < w + 20 && pt.y > -20 && pt.y < h + 20) {
+          const pulseR = 3.5 + Math.sin(tick * 0.14 + lon * 3) * 1.6;
+          ctx.fillStyle = "#f97316";
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, pulseR, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+      }
 
-    for (const [flon, flat] of FIRE_ZONES) {
-      const [fx, fy] = proj(flon, flat);
-      // Drifting NE smoke ellipse
-      const driftX = fx + 62 + Math.sin(tick * 0.03 + flon) * 8;
-      const driftY = fy - 42 + Math.cos(tick * 0.025 + flat) * 6;
-      const grad = ctx.createRadialGradient(driftX, driftY, 8, driftX, driftY, 115);
-      grad.addColorStop(0, `rgba(249, 115, 22, ${plumeAlpha})`);
-      grad.addColorStop(0.5, `rgba(217, 119, 6, ${plumeAlpha * 0.55})`);
-      grad.addColorStop(1, "rgba(12, 9, 8, 0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.arc(driftX, driftY, 115, 0, Math.PI * 2); ctx.fill();
-
-      // Pulsing fire hotspot ember
-      const pulseR = 3.2 + Math.sin(tick * 0.14 + flon * 3) * 1.4;
-      ctx.fillStyle = "#f97316";
-      ctx.beginPath(); ctx.arc(fx, fy, pulseR, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fef08a";
-      ctx.beginPath(); ctx.arc(fx, fy, 1.7, 0, Math.PI * 2); ctx.fill();
+      // Soft ambient haze glow over selected Malaysian stations when IPU > 120
+      const fc = forecast72h(FORECAST_STATE);
+      for (const st of fc.stations) {
+        if (st.peakIpu <= 110) continue;
+        const pt = map.latLngToContainerPoint([st.lat, st.lon]);
+        const r = Math.min(180, Math.max(42, 65 * zoomScale));
+        if (pt.x < -r || pt.x > w + r || pt.y < -r || pt.y > h + r) continue;
+        const a = Math.min(0.32, ((st.peakIpu - 100) / 260) * 0.34);
+        const grad = ctx.createRadialGradient(pt.x, pt.y, 4, pt.x, pt.y, r);
+        grad.addColorStop(0, st.peakIpu > 200 ? `rgba(239, 68, 68, ${a})` : `rgba(251, 191, 36, ${a})`);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
-    // Animated Southwest Monsoon wind streamlines (blowing SW -> NE)
+    // Animated Southwest Monsoon wind streamlines (SW -> NE)
     if (showWind) {
-      const spd = 0.55 + FORECAST_STATE.windKmh / 16;
-      ctx.strokeStyle = FORECAST_STATE.rainMm > 20 ? "rgba(20, 184, 166, 0.52)" : "rgba(251, 191, 36, 0.36)";
-      ctx.lineWidth = 1.3;
+      const spd = 0.6 + FORECAST_STATE.windKmh / 16;
+      ctx.strokeStyle = FORECAST_STATE.rainMm > 20 ? "rgba(45, 212, 191, 0.65)" : "rgba(253, 224, 71, 0.52)";
+      ctx.lineWidth = 1.45;
       for (const p of particles) {
         const vx = spd * 1.15;
         const vy = -spd * 0.72;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x + vx * 9, p.y + vy * 9);
+        ctx.lineTo(p.x + vx * 10, p.y + vy * 10);
         ctx.stroke();
         p.x += vx;
         p.y += vy;
-        if (p.x > w + 10 || p.y < -10) {
-          p.x = Math.random() * w * 0.85;
-          p.y = h * (0.25 + Math.random() * 0.75);
+        if (p.x > w + 12 || p.y < -12) {
+          p.x = Math.random() * w * 0.9;
+          p.y = h * (0.2 + Math.random() * 0.8);
         }
       }
     }
 
-    // Draw clickable Malaysian DOE Station Beacons (showing Day-Scrubber + Forecast sync)
-    const fc = forecast72h(FORECAST_STATE);
-    stationHitboxes = [];
-    for (const r of dayRows) {
-      const fcSt = fc.stations.find((s) => s.station === r.station);
-      const dispIpu = playing ? r.ipu : fcSt ? fcSt.peakIpu : r.ipu;
-      const [x, y] = proj(r.lon, r.lat);
-      const col = ipuColor(dispIpu);
-      const isSel = r.station === FORECAST_STATE.selectedStation;
-      stationHitboxes.push({ station: r.station, x, y });
-
-      // Pulsing outer alert ring for IPU > 200
-      if (dispIpu > 200) {
-        const rr = 11 + ((tick * 0.5) % 14);
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = Math.max(0.05, 1 - (rr - 11) / 14);
-        ctx.lineWidth = 1.8;
-        ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-
-      if (isSel) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.stroke();
-      }
-
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(x, y, 8.5, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#0c0908";
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-
-      // IPU tag beside pin
-      const short = r.station.split(",")[0];
-      const lx = r.station === "Johan Setia, Klang" ? x - 12 : x + 12;
-      ctx.textAlign = r.station === "Johan Setia, Klang" ? "right" : "left";
-      ctx.font = '700 10px "JetBrains Mono", monospace';
-      ctx.fillStyle = "#fff7ed";
-      ctx.fillText(`${short} ${dispIpu}`, lx, y + 3);
-    }
-
-    requestAnimationFrame(renderMapFrame);
+    requestAnimationFrame(renderOverlayFrame);
   }
-
-  canvas.addEventListener("click", (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const mx = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const my = ((e.clientY - rect.top) / rect.height) * canvas.height;
-    for (const hit of stationHitboxes) {
-      if (Math.hypot(mx - hit.x, my - hit.y) <= 18) {
-        FORECAST_STATE.update({ selectedStation: hit.station });
-        break;
-      }
-    }
-  });
 
   function pushSliders() {
     FORECAST_STATE.update({
@@ -412,7 +428,7 @@ export function initGeoRadarView({ switchTab }) {
 
   playBtn.addEventListener("click", () => {
     playing = !playing;
-    playBtn.textContent = playing ? "⏸ Pause Episode" : "▶ Play 14-Day Episode";
+    playBtn.textContent = playing ? "⏸ Pause" : "▶ Play 14-Day";
     if (playing) {
       playTimer = setInterval(() => {
         const nextDay = FORECAST_STATE.selectedDay >= 14 ? 1 : FORECAST_STATE.selectedDay + 1;
@@ -427,12 +443,19 @@ export function initGeoRadarView({ switchTab }) {
 
   windBtn.addEventListener("click", () => {
     showWind = !showWind;
-    windBtn.textContent = `Wind Vectors: ${showWind ? "ON" : "OFF"}`;
+    windBtn.textContent = `Wind: ${showWind ? "ON" : "OFF"}`;
   });
 
   document.getElementById("btn-jump-sitrep").addEventListener("click", () => switchTab("report"));
   FORECAST_STATE.onChange(updateUIState);
 
+  // Also ensure Leaflet invalidates size whenever user switches back to radar tab
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.tab === "radar" && map) setTimeout(() => map.invalidateSize(), 60);
+    });
+  });
+
   updateUIState();
-  requestAnimationFrame(renderMapFrame);
+  requestAnimationFrame(renderOverlayFrame);
 }
