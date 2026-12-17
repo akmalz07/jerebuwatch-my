@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JerebuWatch MY — Geospatial Haze Radar, 72-Hr IPU Forecast &amp; Action Command</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="atmo-haze"></div>
+
+  <!-- TACTICAL METEOROLOGICAL COMMAND BAR -->
+  <header class="hud-bar">
+    <div class="hud-brand">
+      <div class="radar-emblem" aria-hidden="true">
+        <span class="radar-sweep"></span>
+        <span class="radar-core"></span>
+      </div>
+      <div>
+        <div class="eyebrow mono">ASEAN TRANSBOUNDARY HAZE &amp; AIR QUALITY COMMAND</div>
+        <h1>JerebuWatch MY <span class="badge-live mono" id="hud-overall-badge">VERY UNHEALTHY</span></h1>
+      </div>
+    </div>
+
+    <nav class="mode-switch" role="tablist" aria-label="JerebuWatch command views">
+      <button class="mode-btn active" data-tab="radar" role="tab" aria-selected="true">
+        🗺️ Live Geo-Radar &amp; 72-Hr Forecast
+      </button>
+      <button class="mode-btn" data-tab="report" role="tab" aria-selected="false">
+        📋 Time-Lag Analytics &amp; SitRep Report
+      </button>
+      <button class="mode-btn" data-tab="sql" role="tab" aria-selected="false">
+        🗄️ SQL Lab &amp; JAS/ASMC References
+      </button>
+    </nav>
+
+    <div class="hud-clock mono">
+      <span id="hud-wind-readout">SW MONSOON · 24 km/h</span>
+      <span class="sep">|</span>
+      <span id="hud-school-readout" class="crimson-txt">KPM CLOSURE: 6/8 ZONES</span>
+    </div>
+  </header>
+
+  <main class="cockpit-main">
+    <!-- ==================== VIEW 1: LIVE GEOSPATIAL RADAR & 72-HR FORECAST ==================== -->
+    <section id="tab-radar" class="tab-view active">
+      <!-- HERO SPLIT: FULL GEOSPATIAL RADAR + WEATHER/IPU COMMAND SIDEBAR -->
+      <div class="radar-hero-grid">
+        <div class="panel map-panel">
+          <div class="panel-top">
+            <div>
+              <span class="mono micro ember-txt">LIVE SATELLITE &amp; WIND DISPERSION RADAR</span>
+              <h2>Malaysia–Sumatra–Kalimantan Haze Plume &amp; DOE Stations</h2>
+            </div>
+            <div class="map-controls">
+              <button id="btn-play-timelapse" class="btn-amber">▶ Play 14-Day Episode</button>
+              <button id="btn-toggle-wind" class="btn-outline">Wind Vectors: ON</button>
+            </div>
+          </div>
+
+          <div class="map-stage">
+            <canvas id="geo-radar-canvas" width="840" height="440" class="radar-canvas"></canvas>
+            <!-- Floating Station HUD Overlay -->
+            <div class="station-hud mono" id="station-hud">
+              <div class="hud-st-name" id="hud-st-name">Johan Setia, Klang (Selangor)</div>
+              <div class="hud-st-grid">
+                <div><span>IPU / API</span><strong id="hud-st-ipu" class="crimson-txt">248</strong></div>
+                <div><span>PM2.5</span><strong id="hud-st-pm">192 µg/m³</strong></div>
+                <div><span>Asthma Surge</span><strong id="hud-st-asthma" class="amber-txt">+102%</strong></div>
+                <div><span>Daily Loss</span><strong id="hud-st-loss">RM 28.4M</strong></div>
+              </div>
+              <div class="hud-st-foot" id="hud-st-school">🚨 KPM SOP: Tutup Sekolah (IPU &gt; 200)</div>
+            </div>
+          </div>
+
+          <!-- 14-Day Episode Scrubber + Official JAS IPU Scale -->
+          <div class="scrubber-bar">
+            <div class="scrubber-left">
+              <span class="mono micro">EPISODE TIMELINE</span>
+              <input id="day-scrubber" type="range" min="1" max="14" step="1" value="7" />
+              <strong class="mono amber-txt" id="day-label">Day 7 · 2026-09-07 (Peak El Niño)</strong>
+            </div>
+            <div class="ipu-legend mono">
+              <span class="lg good">0–50 Good</span>
+              <span class="lg mod">51–100 Mod</span>
+              <span class="lg unh">101–200 Unhealthy</span>
+              <span class="lg vunh">201–300 Very Unh.</span>
+              <span class="lg haz">300+ Hazardous</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT COMMAND RAIL: WEATHER & 72-HR PREDICTION ENGINE -->
+        <aside class="panel forecast-rail">
+          <div class="panel-top">
+            <div>
+              <span class="mono micro teal-txt">WEATHER &amp; IPU PREDICTOR</span>
+              <h3>72-Hour Atmospheric Forecast Controls</h3>
+            </div>
+          </div>
+
+          <select id="haze-preset" class="cmd-select" aria-label="Haze weather scenario">
+            <option value="severe" selected>🔥 Severe El Niño Haze (650 Hotspots · 26 km/h SW Wind)</option>
+            <option value="moderate">🌫️ Moderate Southwest Monsoon (320 Hotspots · 18 km/h)</option>
+            <option value="seeding">🌧️ Emergency Cloud Seeding / OPA (+38mm Rain Relief)</option>
+            <option value="clean">🌿 Post-Monsoon Clean Air (75 Hotspots · 42mm Rain)</option>
+          </select>
+
+          <div class="slider-stack">
+            <label class="cmd-slider">
+              <div class="sl-head"><span>Sumatra/Kalimantan Hotspots</span><strong class="mono ember-txt" id="fc-hs-val">650</strong></div>
+              <input id="fc-hs" type="range" min="50" max="950" step="25" value="650" />
+            </label>
+            <label class="cmd-slider">
+              <div class="sl-head"><span>SW Monsoon Wind Speed</span><strong class="mono amber-txt" id="fc-wind-val">26 km/h</strong></div>
+              <input id="fc-wind" type="range" min="5" max="40" step="1" value="26" />
+            </label>
+            <label class="cmd-slider">
+              <div class="sl-head"><span>El Niño Dryness Index</span><strong class="mono crimson-txt" id="fc-dry-val">85%</strong></div>
+              <input id="fc-dry" type="range" min="0" max="100" step="5" value="85" />
+            </label>
+            <label class="cmd-slider">
+              <div class="sl-head"><span>Cloud Seeding / Rainfall (OPA)</span><strong class="mono teal-txt" id="fc-rain-val">0 mm</strong></div>
+              <input id="fc-rain" type="range" min="0" max="50" step="2" value="0" />
+            </label>
+          </div>
+
+          <div class="mini-kpi-grid">
+            <div class="mkpi">
+              <span>72h Peak IPU</span>
+              <strong class="mono crimson-txt" id="fc-max-ipu">342</strong>
+            </div>
+            <div class="mkpi">
+              <span>Schools Closed</span>
+              <strong class="mono amber-txt" id="fc-closed">8 / 8 Zones</strong>
+            </div>
+            <div class="mkpi">
+              <span>Asthma Surge</span>
+              <strong class="mono ember-txt" id="fc-asthma">+128%</strong>
+            </div>
+            <div class="mkpi">
+              <span>Daily Econ Loss</span>
+              <strong class="mono" id="fc-loss">RM 307M</strong>
+            </div>
+          </div>
+
+          <div class="chart-subhead mono micro">72-HR HOURLY IPU TRAJECTORY · SELECTED STATION (KPM 200 LINE)</div>
+          <canvas id="forecast-72h-canvas" width="380" height="175" class="sub-canvas"></canvas>
+        </aside>
+      </div>
+
+      <!-- BOTTOM ACTION DECK: "APA PERLU BUAT?" LIVE MULTI-STAKEHOLDER ADVISORY -->
+      <div class="panel advisory-deck">
+        <div class="panel-top">
+          <div>
+            <span class="mono micro amber-txt">DECISION SUPPORT · APA PERLU BUAT SEKARANG?</span>
+            <h3>Live Actionable Playbook (Ibu Bapa · KPM · KKM · Pekerja Luar · NADMA/JAS)</h3>
+          </div>
+          <button id="btn-jump-sitrep" class="btn-amber">📋 Open Full Executive Report →</button>
+        </div>
+        <div id="advisory-cards" class="advisory-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: TIME-LAG ANALYTICS & EXECUTIVE SITREP REPORT ==================== -->
+    <section id="tab-report" class="tab-view">
+      <div class="panel-top-row">
+        <div>
+          <span class="mono micro ember-txt">EPIDEMIOLOGIC &amp; ECONOMIC ANALYTICS + EXECUTIVE REPORT</span>
+          <h2>Hotspot–Wind Time-Lag Analytics, Station Burden &amp; Downloadable SitRep</h2>
+        </div>
+        <div class="map-controls">
+          <button id="btn-download-sitrep" class="btn-amber">⬇ Download SitRep (.md)</button>
+          <button id="btn-export-haze-csv" class="btn-outline">⬇ Download DOE CSV</button>
+        </div>
+      </div>
+
+      <div class="two-col-grid">
+        <div class="panel">
+          <div class="panel-top">
+            <div>
+              <h3>Hotspot × Wind → PM2.5 Transport Time-Lag (14-Day Episode)</h3>
+              <span class="muted small">Regional fire hotspots predict Malaysian PM2.5 surges ~24 hours later across the Strait of Malacca</span>
+            </div>
+            <span class="mono badge-teal" id="lag-r-badge">Lag +1d: r = 0.947</span>
+          </div>
+          <canvas id="lag-series-canvas" width="580" height="310" class="sub-canvas"></canvas>
+        </div>
+
+        <div class="panel">
+          <div class="panel-top">
+            <div>
+              <h3>14-Day Economic Loss (RM M) &amp; Asthma Clinic Visits by Station</h3>
+              <span class="muted small">Quantifies outdoor productivity loss, school closure disruption &amp; respiratory clinic load</span>
+            </div>
+          </div>
+          <canvas id="econ-asthma-canvas" width="560" height="310" class="sub-canvas"></canvas>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-top">
+          <div>
+            <h3>Auto-Generated Executive Situation Report (SitRep — Synced with Live 72-Hr Forecast)</h3>
+            <span class="muted small">Ready-to-brief summary for JAS, NADMA, KKM &amp; KPM leadership</span>
+          </div>
+          <button id="btn-copy-sitrep" class="btn-outline">📋 Copy Report</button>
+        </div>
+        <pre id="sitrep-preview" class="sitrep-box mono"></pre>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: SQL LAB & OFFICIAL REFERENCES ==================== -->
+    <section id="tab-sql" class="tab-view">
+      <div class="panel-top-row">
+        <div>
+          <span class="mono micro teal-txt">SQLITE PRODUCTION QUERIES &amp; OFFICIAL MALAYSIAN SOURCES</span>
+          <h2>Air Quality SQL Workbench &amp; Verified References</h2>
+        </div>
+        <button id="btn-run-haze-sql" class="btn-amber">▶ Run SQL Query</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-top">
+          <h3>Pre-Built Air Quality &amp; Health SQL Queries (Verified in SQLite3)</h3>
+          <span class="mono small muted">Table: malaysia_jerebu_api (112 rows)</span>
+        </div>
+        <div class="sql-presets" id="haze-sql-presets">
+          <button class="sql-pill active" data-q="q1">Q1: School-Closure Days (IPU &gt; 200)</button>
+          <button class="sql-pill" data-q="q2">Q2: 14-Day Station Burden (GROUP BY)</button>
+          <button class="sql-pill" data-q="q3">Q3: Johan Setia 1-Day Lag (LAG Window)</button>
+          <button class="sql-pill" data-q="q4">Q4: Official JAS Category Breakdown</button>
+          <button class="sql-pill" data-q="q5">Q5: National Daily Economic Loss (CTE)</button>
+          <button class="sql-pill" data-q="q6">Q6: Top 2 Worst Days / Station (RANK)</button>
+        </div>
+        <textarea id="haze-sql-editor" class="sql-editor mono" rows="6" spellcheck="false"></textarea>
+        <div class="mono small muted" id="haze-sql-meta" style="margin-top:8px">Returned 15 rows</div>
+        <div class="table-scroll" style="margin-top:10px">
+          <table class="data-table mono" id="haze-sql-table"></table>
+        </div>
+      </div>
+
+      <div class="panel" id="haze-references">
+        <div class="panel-top">
+          <div>
+            <h3>Official References, Atmospheric Sources &amp; Methodology</h3>
+            <span class="muted small">Malaysian air-quality, meteorology, education &amp; clinical benchmarks</span>
+          </div>
+          <span class="mono badge-teal">Verified Sources</span>
+        </div>
+        <ol class="ref-list">
+          <li class="ref-item">
+            <span class="ref-tag">JAS / APIMS</span>
+            <div>
+              <strong>Department of Environment Malaysia (Jabatan Alam Sekitar — APIMS).</strong>
+              Official Air Pollutant Index (IPU / API) breakpoints (`0–50` Good, `51–100` Moderate, `101–200` Unhealthy, `201–300` Very Unhealthy, `&gt;300` Hazardous) and continuous PM2.5 station network across Peninsular Malaysia &amp; Borneo.
+              <a href="https://apims.doe.gov.my/" target="_blank" rel="noopener noreferrer">apims.doe.gov.my ↗</a>
+            </div>
+          </li>
+          <li class="ref-item">
+            <span class="ref-tag">ASMC ASEAN</span>
+            <div>
+              <strong>ASEAN Specialised Meteorological Centre (ASMC).</strong>
+              Satellite fire-hotspot counts (NOAA/VIIRS/MODIS) across Sumatra &amp; Kalimantan, Southwest Monsoon wind-trajectory plumes, and regional haze alert levels.
+              <a href="https://asmc.asean.org/" target="_blank" rel="noopener noreferrer">asmc.asean.org ↗</a>
+            </div>
+          </li>
+          <li class="ref-item">
+            <span class="ref-tag">METMalaysia</span>
+            <div>
+              <strong>Malaysian Meteorological Department (METMalaysia) &amp; NADMA Cloud Seeding (OPA).</strong>
+              Southwest Monsoon wind patterns, El Niño dryness indicators, and Operasi Pembenihan Awan (OPA) rainfall washout interventions.
+              <a href="https://www.met.gov.my/" target="_blank" rel="noopener noreferrer">met.gov.my ↗</a>
+            </div>
+          </li>
+          <li class="ref-item">
+            <span class="ref-tag">KPM / KKM</span>
+            <div>
+              <strong>Ministry of Education (KPM) School Closure SOP (&gt;200 IPU) &amp; MOH (KKM) Haze Health Advisory.</strong>
+              Mandatory school closure above IPU 200, outdoor activity suspension above IPU 100, N95 respirator guidance, and respiratory/asthma clinic surge readiness.
+              <a href="https://www.moh.gov.my/" target="_blank" rel="noopener noreferrer">moh.gov.my ↗</a>
+            </div>
+          </li>
+          <li class="ref-item">
+            <span class="ref-tag">WHO / Econ</span>
+            <div>
+              <strong>WHO Global Air Quality Guidelines (PM2.5) &amp; Peer-Reviewed Southeast Asian Haze Cost Studies.</strong>
+              Empirical exposure-response curves linking acute PM2.5 spikes to pediatric/elderly asthma admissions and outdoor labour/tourism productivity losses.
+            </div>
+          </li>
+        </ol>
+        <div class="disclaimer-box small">
+          <strong>Methodology Note:</strong> The 112-row dataset in <code>data/malaysia_jerebu_api.csv</code> is a <strong>calibrated synthetic haze episode benchmark</strong> modeled on real Malaysian DOE station coordinates, Southwest Monsoon wind transport lag (~24h), and official JAS/KPM/KKM alert thresholds for geospatial analytics, forecasting, and policy decision support.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="hud-footer mono">
+    <span>JerebuWatch MY · Transboundary Haze Geospatial Radar, 72-Hr IPU Forecast, Health &amp; Economic Impact BI.</span>
+    <span>Run tests: python -m unittest discover -s tests -v</span>
+  </footer>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
